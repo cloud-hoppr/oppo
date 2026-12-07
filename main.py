@@ -1,29 +1,69 @@
 import re
-from datetime import datetime
+from datetime import date, datetime
+import math
 
 class DataClass:
-    def __init__(self, temperature, location, date):
-        self.__temperature = temperature
-        self.__location = location
-        self.__date = date
+    _DATE_FORMATS = ("%Y.%m.%d", "%Y-%m-%d", "%Y/%m/%d")
+    _MIN_TEMP = -100.0
+    _MAX_TEMP = 100.0
 
-    def get_temperature(self):
+    def __init__(self, temperature, location, date):
+        self.__temperature = self._validate_temperature(temperature)
+        self.__location = self._validate_location(location)
+        self.__date = self._validate_date(date)
+
+    @classmethod
+    def _validate_temperature(cls, temperature) -> float:
+        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)):
+            raise ValueError("Температура должна быть числом.")
+        value = float(temperature)
+        if math.isnan(value) or math.isinf(value):
+            raise ValueError("Температура не может быть не числом или бесконечностью.")
+        if not (cls._MIN_TEMP <= value <= cls._MAX_TEMP):
+            raise ValueError(
+                f"Температура {value} выходит за допустимый диапазон "
+                f"[{cls._MIN_TEMP}, {cls._MAX_TEMP}]."
+            )
+        return value
+
+    @staticmethod
+    def _validate_location(location) -> str:
+        if not isinstance(location, str) or not location.strip():
+            raise ValueError("Локация должна быть непустой строкой.")
+        return location.strip()
+
+    @classmethod
+    def _validate_date(cls, value) -> date:
+        if isinstance(value, datetime):
+            raise ValueError("Ожидается дата (date), а не datetime.")
+        if isinstance(value, date):
+            return value
+        if isinstance(value, str):
+            raw = value.strip()
+            for fmt in cls._DATE_FORMATS:
+                try:
+                    return datetime.strptime(raw, fmt).date()
+                except ValueError:
+                    continue
+        raise ValueError(f"Некорректная дата: {value!r}")
+
+    def get_temperature(self) -> float:
         return self.__temperature
 
-    def get_location(self):
+    def get_location(self) -> str:
         return self.__location
 
-    def get_date(self):
+    def get_date(self) -> date:
         return self.__date
 
-    def __str__(self):
+    def __str__(self) -> str:
         if self.__temperature > 0:
             temperature_str = f"{self.__temperature:+g}"
         else:
             temperature_str = f"{self.__temperature:g}"
         return f"{temperature_str} °C; {self.__location}; {self.__date}"
 
-    def __repr__ (self):
+    def __repr__ (self) -> str:
         return f"DataClass(temperature={self.__temperature}, location='{self.__location}', date='{self.__date}')"
 
 def analyzefile(filename):
@@ -33,7 +73,7 @@ def analyzefile(filename):
         for line in file:
             temperature_match = re.search(r'(-?\+?\d+\.\d+)', line)
             location_match = re.search(r'"([^"]+)"', line)
-            date_match = re.search(r'(\d{4}[-./]\d{2}[-./]\d{2}|\d{2}[-./]\d{2}[-./]\d{4})', line)
+            date_match = re.search(r'(\d{4}[-./]\d{2}[-./]\d{2})', line)
 
             if temperature_match and location_match and date_match:
                 temperature_float = float(temperature_match.group(1))
@@ -42,13 +82,10 @@ def analyzefile(filename):
 
                 normalized_date = re.sub(r'[-./]', '.', date_str)
 
-                try:
-                    date_obj = datetime.strptime(normalized_date, '%Y.%m.%d').date()
-                    weather_obj = DataClass(temperature_float, location, date_obj)
-                    items.append(weather_obj)
+                date_obj = datetime.strptime(normalized_date, '%Y.%m.%d').date()
 
-                except ValueError:
-                    print(f'Невалидная дата в строке: {line}')
+                weather_obj = DataClass(temperature_float, location, date_obj)
+                items.append(weather_obj)
             else:
                 print(f'Не удалось распарсить строку: {line}')
 
